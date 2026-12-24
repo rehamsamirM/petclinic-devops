@@ -12,7 +12,7 @@ jobs:
       - name: Gitleaks
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.0 dir /repo
 
-  test:
+    test:
     needs: secrets-scan
     runs-on: ubuntu-latest
     steps:
@@ -22,8 +22,15 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - run: ./mvnw -B verify
-
+      - name: Test and Sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >
+          ./mvnw -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization=rowida2
+          -Dsonar.projectKey=rehamsamirM_petclinic-devops
+          -Dsonar.qualitygate.wait=true
   image:
     needs: test
     runs-on: ubuntu-latest
