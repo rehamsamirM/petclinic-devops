@@ -12,7 +12,7 @@ jobs:
       - name: Gitleaks
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.0 dir /repo
 
-    test:
+  test:
     needs: secrets-scan
     runs-on: ubuntu-latest
     steps:
