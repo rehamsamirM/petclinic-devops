@@ -1,4 +1,4 @@
 image:
   repository: ghcr.io/rehamsamirm/petclinic
-  tag: "87a02896a8e706096343185b518578d03bd0a9d3"
+  tag: "159472e5b5d2decb30657a92a1d3faf6fef42697"
 replicas: 1
