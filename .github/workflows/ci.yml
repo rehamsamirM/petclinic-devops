@@ -2,7 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['helm/**', '**.md']
+    paths-ignore: ['helm/**', 'terraform/**', 'docs/**', '**.md']
   pull_request:
 
 jobs:
