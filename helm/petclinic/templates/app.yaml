@@ -9,6 +9,7 @@ spec:
   template:
     metadata:
       labels: { app: petclinic }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/path: /actuator/prometheus, prometheus.io/port: "8080" }
     spec:
       containers:
         - name: petclinic
@@ -17,6 +18,7 @@ spec:
             - containerPort: 8080
           env:
             - { name: SPRING_PROFILES_ACTIVE, value: postgres }
+            - { name: MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS, value: "true" }
             - { name: POSTGRES_URL, value: "jdbc:postgresql://postgres:5432/petclinic" }
             - { name: POSTGRES_USER, value: petclinic }
             - name: POSTGRES_PASS
