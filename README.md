@@ -1,181 +1,303 @@
-# Spring PetClinic Sample Application [![Build Status](https://github.com/spring-projects/spring-petclinic/actions/workflows/maven-build.yml/badge.svg)](https://github.com/spring-projects/spring-petclinic/actions/workflows/maven-build.yml)[![Build Status](https://github.com/spring-projects/spring-petclinic/actions/workflows/gradle-build.yml/badge.svg)](https://github.com/spring-projects/spring-petclinic/actions/workflows/gradle-build.yml)
+<p align="center">
+  <a href="docs/architecture-compact.png" title="Open the full-resolution diagram">
+    <img src="docs/architecture-compact.png" alt="PetClinic DevOps architecture (compact): GitHub Actions CI pipeline (Gitleaks, tests + SonarCloud, Buildx + Trivy, GHCR, deploy job) commits a new image tag to the Helm chart, Argo CD syncs it to Kubernetes (Deployment, Service, PostgreSQL, Prometheus, Grafana); Terraform provisions AWS (VPC, ECR, Secrets Manager); a smoke test auto-rolls back broken releases with git revert." width="100%">
+  </a>
+</p>
 
-[![Open in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#https://github.com/spring-projects/spring-petclinic) [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=7517918)
+<p align="center"><sub>Click the diagram to zoom in · editable source: <a href="docs/architecture-compact.svg"><code>docs/architecture-compact.svg</code></a></sub></p>
 
-## Understanding the Spring Petclinic application with a few diagrams
+<div align="center">
 
-See the presentation here:  
-[Spring Petclinic Sample Application (legacy slides)](https://speakerdeck.com/michaelisvy/spring-petclinic-sample-application?slide=20)
+# PetClinic DevOps
 
-> **Note:** These slides refer to a legacy, pre–Spring Boot version of Petclinic and may not reflect the current Spring Boot–based implementation.  
-> For up-to-date information, please refer to this repository and its documentation.
+**From `git push` to Kubernetes — scanned, tested, quality-gated, GitOps-delivered & self-healing.**
 
+[![CI](https://github.com/rehamsamirM/petclinic-devops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rehamsamirM/petclinic-devops/actions/workflows/ci.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=rehamsamirM_petclinic-devops&metric=alert_status)](https://sonarcloud.io/project/overview?id=rehamsamirM_petclinic-devops)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.txt)
 
-## Run Petclinic locally
+![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F?logo=springboot&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Buildx-2496ED?logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-Deployment-326CE5?logo=kubernetes&logoColor=white)
+![Helm](https://img.shields.io/badge/Helm-Chart-0F1689?logo=helm&logoColor=white)
+![Argo CD](https://img.shields.io/badge/Argo%20CD-GitOps-EF7B4D?logo=argo&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-AWS-7B42BC?logo=terraform&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-Dashboards-F46800?logo=grafana&logoColor=white)
 
-Spring Petclinic is a [Spring Boot](https://spring.io/guides/gs/spring-boot) application built using [Maven](https://spring.io/guides/gs/maven/) or [Gradle](https://spring.io/guides/gs/gradle/).
-Java 17 or later is required for the build, and the application can run with Java 17 or newer.
+</div>
 
-You first need to clone the project locally:
+## Architecture
+
+The diagram at the top is the quick overview. This is the detailed version:
+
+<p align="center">
+  <a href="docs/architecture.png" title="Open the full-resolution diagram">
+    <img src="docs/architecture.png" alt="PetClinic DevOps architecture (detailed): GitHub Actions CI pipeline (Gitleaks, tests + SonarCloud, Docker Buildx + Trivy, GHCR, deploy job) commits a new image tag to the Helm chart, Argo CD syncs it to Kubernetes (Deployment, Service, PostgreSQL, Prometheus, Grafana); Terraform provisions AWS (VPC, ECR, Secrets Manager); a smoke test auto-rolls back broken releases with git revert." width="100%">
+  </a>
+</p>
+
+<p align="center"><sub>Click the diagram to zoom in · editable source: <a href="docs/architecture.svg"><code>docs/architecture.svg</code></a></sub></p>
+
+---
+
+**PetClinic DevOps** is an end-to-end DevOps delivery of [Spring PetClinic](https://github.com/spring-projects/spring-petclinic) (Spring Boot 4.2, Java 17, Maven).
+Every push to `main` goes through a security-first CI pipeline on **GitHub Actions**, produces an immutable container image in **GHCR**, and is rolled out to **Kubernetes** through **GitOps** (Helm + Argo CD). A smoke test verifies every release and **automatically reverts it** if anything is broken — while **Prometheus** and **Grafana** expose what the application is doing.
+
+| Area | Tools | Where |
+| --- | --- | --- |
+| CI/CD pipeline | GitHub Actions — `secrets-scan` → `test` → `image` → `deploy` | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| Secret scanning | Gitleaks v8.24.0 | CI job `secrets-scan` |
+| Tests & code quality | `./mvnw -B verify` + SonarCloud Quality Gate | CI job `test` |
+| Container build | Multi-stage Dockerfile (`eclipse-temurin:17-jdk` → `17-jre`, non-root UID `10001`) + Docker Buildx with GitHub Actions cache | [`Dockerfile`](Dockerfile) |
+| Image security | Trivy v0.69.3 — fails on `CRITICAL` / `HIGH` vulnerabilities | CI job `image` |
+| Registry | GitHub Container Registry, image tagged with the commit SHA | `ghcr.io/rehamsamirm/petclinic:<sha>` |
+| GitOps delivery | Helm chart + Argo CD Application (`automated`, `prune`, `selfHeal`) | [`helm/petclinic/`](helm/petclinic), [`argocd/app.yaml`](argocd/app.yaml) |
+| Runtime | Kubernetes `Deployment` + `Service`, PostgreSQL profile, startup/readiness probes | [`helm/petclinic/templates/app.yaml`](helm/petclinic/templates/app.yaml) |
+| Observability | Micrometer Prometheus registry, `/actuator/prometheus`, scrape annotations, Grafana dashboards | [`pom.xml`](pom.xml), Helm template |
+| Infrastructure as Code | Terraform → AWS: VPC, ECR (scan on push, keep 10 images), Secrets Manager | [`terraform/`](terraform) |
+| Release verification | Smoke test with automatic `git revert` rollback | [`scripts/smoke-test.sh`](scripts/smoke-test.sh) |
+
+---
+
+## CI/CD Pipeline (GitHub Actions)
+
+Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+
+**Triggers**
+- `push` to `main` — paths `helm/**`, `terraform/**`, `docs/**` and `**.md` are ignored (the bot's own `Deploy <sha>` commit only touches the Helm values, so it never re-triggers CI).
+- `pull_request` — the full pipeline runs to validate changes before merge.
+
+| # | Job | What it does | Fails the build when… |
+| --- | --- | --- | --- |
+| 1 | `secrets-scan` | Runs **Gitleaks** over the repository | A secret, password, API key or token is detected |
+| 2 | `test` | Runs `./mvnw -B verify`, analyzes with **SonarCloud** (`rowida2` org, project `rehamsamirM_petclinic-devops`) and waits for the quality gate | Tests fail or the SonarCloud quality gate fails |
+| 3 | `image` | Builds the image with **Docker Buildx** (GitHub Actions cache), scans it with **Trivy** (`--severity CRITICAL,HIGH --exit-code 1`), then pushes `ghcr.io/rehamsamirm/petclinic:<commit-sha>` on `main` | Trivy finds a CRITICAL or HIGH vulnerability |
+| 4 | `deploy` | Updates the image tag in `helm/petclinic/values.yaml`, then `github-actions[bot]` commits `Deploy <sha>` and pushes to `main` | Never — this is the GitOps hand-off to Argo CD (runs on `main` only) |
+
+**Job ordering:** `secrets-scan` → `test` → `image` → `deploy` (`needs:`). Any failing gate stops the release before a vulnerable or unapproved image reaches the cluster.
+
+**Gates in action — verified on real runs:**
+
+| Scenario | Evidence | Result |
+| --- | --- | --- |
+| Broken code pushed | Commit `6e64044` *“Break owners page on purpose”* → workflow run #1 failed in the `test` job | ❌ Pipeline failed before any image was built; fix reverted in `3b798e6` |
+| Vulnerable base image | Commit `251859f` *“Fix vulnerabilities found by Trivy”* (runtime `apt-get upgrade` + `tomcat.version` `11.0.29`) | ❌ Run #4 failed at `Trivy scan` → ✅ passed after the fix |
+| Bad release tag | Commit `801206e` *“Release a broken version”* (`tag: "bad-release"`) → reverted in `2dee104` | ❌ Smoke test failed → tag restored → Argo CD rolled back |
+
+---
+
+## GitOps Delivery (Helm + Argo CD + Kubernetes)
+
+1. The `deploy` job pushes a commit that changes only the image tag in [`helm/petclinic/values.yaml`](helm/petclinic/values.yaml):
+   ```yaml
+   image:
+     repository: ghcr.io/rehamsamirm/petclinic
+     tag: "<commit-sha>"   # updated automatically by CI
+   replicas: 1
+   ```
+2. **Argo CD** watches `main` → `helm/petclinic` through the Application in [`argocd/app.yaml`](argocd/app.yaml) and syncs automatically (`prune: true`, `selfHeal: true`).
+3. The chart deploys a `Deployment` + `Service` into the `default` namespace:
+   - `SPRING_PROFILES_ACTIVE=postgres`, `POSTGRES_URL=jdbc:postgresql://postgres:5432/petclinic`, `POSTGRES_USER=petclinic`
+   - `POSTGRES_PASS` comes from the Kubernetes Secret `db-secret` (key `password`) — **never from Git**
+   - `startupProbe` and `readinessProbe` on `/actuator/health`
+   - Prometheus scrape annotations (`prometheus.io/scrape=true`, `path=/actuator/prometheus`, `port=8080`) and HTTP histogram metrics enabled
+   - `Service` `petclinic`: port `80` → `targetPort: 8080`
+
+> **Plain manifests:** [`k8s/db.yml`](k8s/db.yml) and [`k8s/petclinic.yml`](k8s/petclinic.yml) are standalone YAML manifests (PostgreSQL + service-binding variant with `/livez` probes) kept for manual cluster experiments. The GitOps path uses the Helm chart.
+
+---
+
+## Infrastructure as Code (Terraform → AWS)
+
+| File | Resource | Highlights |
+| --- | --- | --- |
+| [`terraform/main.tf`](terraform/main.tf) | `aws_vpc.main` | CIDR `10.0.0.0/16`, tagged `petclinic`; AWS provider |
+| [`terraform/registry.tf`](terraform/registry.tf) | `aws_ecr_repository.app` + `aws_ecr_lifecycle_policy.keep10` | `scan_on_push = true`; expires everything beyond the **10 newest images** |
+| [`terraform/secrets.tf`](terraform/secrets.tf) | `random_password.db` + `aws_secretsmanager_secret.db` (`petclinic/db-password`) | 20-character generated password stored in **Secrets Manager** |
 
 ```bash
-git clone https://github.com/spring-projects/spring-petclinic.git
-cd spring-petclinic
+cd terraform
+terraform init
+terraform plan
+terraform apply
 ```
-If you are using Maven, you can start the application on the command-line as follows:
+
+> **Scope note:** the current Terraform configuration provisions the AWS foundation (network, container registry, DB secret). The Kubernetes cluster, PostgreSQL and the app itself are managed separately; the AWS provider uses your local credentials and state is kept local (configure a remote backend before team use).
+
+---
+
+## Smoke Test & Auto-Rollback
+
+[`scripts/smoke-test.sh`](scripts/smoke-test.sh) verifies a release after Argo CD has picked it up:
+
+1. Reads the expected image tag from `helm/petclinic/values.yaml`.
+2. Hard-refreshes the Argo CD Application (`kubectl annotate application petclinic -n argocd argocd.argoproj.io/refresh=hard --overwrite`).
+3. Waits up to **5 minutes** for `deployment/petclinic` to run the new tag.
+4. Waits for `kubectl rollout status --timeout=420s`, port-forwards `service/petclinic` to `localhost:8099`, then checks:
+   - `GET /actuator/health`
+   - `GET /owners?lastName=`
+5. **If any check fails:** `git revert HEAD --no-edit && git push` → the revert changes the tag back → Argo CD self-heals to the previous healthy release.
 
 ```bash
+./scripts/smoke-test.sh
+# → SMOKE TEST PASSED   (or: SMOKE TEST FAILED, rolling back)
+```
+
+**Requirements:** `kubectl` pointing at the cluster where Argo CD manages the `petclinic` Application, `bash` + `curl`, and push access to the repo (the script pushes the revert commit on failure).
+
+---
+
+## Observability
+
+<p align="center">
+  <img src="docs/screenshots/grafana-dashboard.png" alt="Grafana dashboard Petclinic-Dashboard showing CPU usage, JVM memory used, HTTP error rate and p95 latency" width="100%">
+</p>
+
+<p align="center"><sub>Grafana dashboard <code>Petclinic-Dashboard</code> — CPU usage, JVM memory, HTTP error rate and p95 latency (last 15 minutes)</sub></p>
+
+- `micrometer-registry-prometheus` (runtime scope in [`pom.xml`](pom.xml)) makes Spring Boot Actuator expose **`/actuator/prometheus`**.
+- HTTP request histograms are enabled with `MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS=true` so Grafana can show latency percentiles, not just averages.
+- Pod annotations let Prometheus discover and scrape every `petclinic` pod on port `8080`.
+- `/actuator/health` doubles as the Kubernetes probe endpoint and the first smoke-test check.
+
+Example Prometheus scrape job (for a Prometheus outside the cluster):
+
+```yaml
+scrape_configs:
+  - job_name: petclinic
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["petclinic.default.svc:80"]
+```
+
+> `application.properties` keeps the upstream demo setting `management.endpoints.web.exposure.include=*`; restrict the exposed endpoints before running this in production.
+
+---
+
+## Repository Structure
+
+```text
+petclinic-devops/
+├── .github/workflows/ci.yml      # 4-job CI/CD pipeline: secrets-scan → test → image → deploy
+├── Dockerfile                    # multi-stage build, non-root runtime (UID 10001)
+├── docker-compose.yml            # MySQL / PostgreSQL containers for local runs
+├── argocd/app.yaml               # Argo CD Application (auto-sync, prune, selfHeal)
+├── helm/petclinic/               # Helm chart: Chart.yaml, values.yaml, templates/app.yaml
+├── k8s/                          # standalone manifests: PostgreSQL + service-binding variant
+├── scripts/smoke-test.sh         # release verification + git revert rollback
+├── terraform/                    # AWS: VPC, ECR (scan on push, keep 10), Secrets Manager
+├── src/                          # Spring PetClinic application (Java 17, Spring Boot, Maven)
+├── docs/
+│   ├── architecture-compact.png  # compact architecture diagram (shown at the top)
+│   ├── architecture-compact.svg  # editable vector source (compact)
+│   ├── architecture.png          # detailed architecture diagram
+│   ├── architecture.svg          # editable vector source (detailed)
+│   └── screenshots/
+│       └── grafana-dashboard.png # Grafana dashboard: CPU, memory, error rate, p95 latency
+└── README.md
+```
+
+---
+
+## Run It Locally
+
+**Prerequisites:** Java 17+ (full JDK), Git, Docker, `kubectl` + a Kubernetes cluster, Helm 3, Argo CD installed in the cluster, Terraform 1.5+ and AWS CLI (only for the IaC section), `bash` + `curl`.
+
+### 1. Run the application
+
+```bash
+git clone https://github.com/rehamsamirM/petclinic-devops.git
+cd petclinic-devops
 ./mvnw spring-boot:run
 ```
-With Gradle, the command is as follows:
+
+Open <http://localhost:8080> · health check: <http://localhost:8080/actuator/health>
+
+### 2. Build and run the container
 
 ```bash
-./gradlew bootRun
+docker build -t petclinic:local .
+docker run --rm -p 8080:8080 petclinic:local
 ```
 
-You can then access the Petclinic at <http://localhost:8080/>.
+### 3. Deploy to Kubernetes with Helm
 
-<img width="1042" alt="petclinic-screenshot" src="https://cloud.githubusercontent.com/assets/838318/19727082/2aee6d6c-9b8e-11e6-81fe-e889a5ddfded.png">
-
-You can, of course, run Petclinic in your favorite IDE.
-See below for more details.
-
-## Building a Container
-
-There is no `Dockerfile` in this project. You can build a container image (if you have a docker daemon) using the Spring Boot build plugin:
+The chart expects a PostgreSQL service named `postgres` on port `5432` (database `petclinic`, user `petclinic`) and a Secret `db-secret` with the key `password`, in the same namespace:
 
 ```bash
-./mvnw spring-boot:build-image
+kubectl create secret generic db-secret --from-literal=password='petclinic'
+
+# quick demo database (use a proper Postgres deployment / operator for anything serious)
+kubectl run postgres --image=postgres:19.0 --port=5432 \
+  --env="POSTGRES_USER=petclinic" --env="POSTGRES_DB=petclinic" --env="POSTGRES_PASSWORD=petclinic"
+kubectl expose pod postgres --name=postgres --port=5432
+
+helm upgrade --install petclinic helm/petclinic --namespace default
+kubectl rollout status deployment/petclinic
+kubectl port-forward service/petclinic 8080:80
 ```
 
-## Running the Container Image
+### 4. Enable GitOps with Argo CD
 
 ```bash
-docker images | grep petclinic
-docker run -p 8080:8080 docker.io/library/spring-petclinic:latest
+kubectl apply -f argocd/app.yaml
+kubectl get application petclinic -n argocd
 ```
 
-## In case you find a bug/suggested improvement for Spring Petclinic
+From this point on, every push to `main` that passes CI is rolled out automatically — no `kubectl apply` needed.
 
-Our issue tracker is available [here](https://github.com/spring-projects/spring-petclinic/issues).
-
-## Database configuration
-
-In its default configuration, Petclinic uses an in-memory database (H2) which
-gets populated at startup with data. The h2 console is exposed at `http://localhost:8080/h2-console`,
-and it is possible to inspect the content of the database using the `jdbc:h2:mem:<uuid>` URL. The UUID is printed at startup to the console.
-
-A similar setup is provided for MySQL and PostgreSQL if a persistent database configuration is needed. Note that whenever the database type changes, the app needs to run with a different profile: `spring.profiles.active=mysql` for MySQL or `spring.profiles.active=postgres` for PostgreSQL. See the [Spring Boot documentation](https://docs.spring.io/spring-boot/how-to/properties-and-configuration.html#howto.properties-and-configuration.set-active-spring-profiles) for more detail on how to set the active profile.
-
-You can start MySQL or PostgreSQL locally with whatever installer works for your OS or use docker:
+### 5. Verify a release
 
 ```bash
-docker run -e MYSQL_USER=petclinic -e MYSQL_PASSWORD=petclinic -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=petclinic -p 3306:3306 mysql:26.10
+./scripts/smoke-test.sh
 ```
 
-or
+### 6. Provision the AWS foundation
 
 ```bash
-docker run -e POSTGRES_USER=petclinic -e POSTGRES_PASSWORD=petclinic -e POSTGRES_DB=petclinic -p 5432:5432 postgres:19.0
+cd terraform
+terraform init
+terraform plan
+terraform apply
 ```
 
-Further documentation is provided for [MySQL](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources/db/mysql/petclinic_db_setup_mysql.txt)
-and [PostgreSQL](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources/db/postgres/petclinic_db_setup_postgres.txt).
+---
 
-Instead of vanilla `docker` you can also use the provided `docker-compose.yml` file to start the database containers. Each one has a service named after the Spring profile:
+## Configuration & Secrets
 
-```bash
-docker compose up mysql
-```
+| Name | Where it lives | Used for |
+| --- | --- | --- |
+| `SONAR_TOKEN` | GitHub repository secret | SonarCloud analysis and quality gate in the `test` job |
+| `GITHUB_TOKEN` | Provided automatically by GitHub Actions | Push the image to GHCR and push the `Deploy <sha>` commit (`packages: write`, `contents: write`) |
+| `db-secret` → `password` | Kubernetes Secret in `default` namespace | Injected into `petclinic` as `POSTGRES_PASS` |
+| AWS credentials | Local environment / AWS CLI profile | `terraform plan` / `terraform apply` |
 
-or
+No credentials are stored in the repository — that is exactly what the **Gitleaks** job enforces on every run.
 
-```bash
-docker compose up postgres
-```
+---
 
-## Test Applications
+## Hardening Roadmap
 
-At development time we recommend you use the test applications set up as `main()` methods in `PetClinicIntegrationTests` (using the default H2 database and also adding Spring Boot Devtools), `MySqlTestApplication` and `PostgresIntegrationTests`. These are set up so that you can run the apps in your IDE to get fast feedback and also run the same classes as integration tests against the respective database. The MySql integration tests use Testcontainers to start the database in a Docker container, and the Postgres tests use Docker Compose to do the same thing.
+- [ ] Pin GitHub Actions to full commit SHAs instead of version tags (supply-chain hardening)
+- [ ] Sync `db-secret` from AWS Secrets Manager with the External Secrets Operator
+- [ ] Add HPA, resource requests/limits and a PodDisruptionBudget
+- [ ] Centralized logs with Loki + Promtail, and SLO alerting rules in Alertmanager
+- [ ] Sign images with Cosign and enforce policies with Kyverno
+- [ ] Remote Terraform state (S3 + DynamoDB locking) and separate environments
+- [ ] Restrict Actuator endpoints and add Kubernetes NetworkPolicies
 
-## Compiling the CSS
+---
 
-There is a `petclinic.css` in `src/main/resources/static/resources/css`. It was generated from the `petclinic.scss` source, combined with the [Bootstrap](https://getbootstrap.com/) library. If you make changes to the `scss`, or upgrade Bootstrap, you will need to re-compile the CSS resources using the Maven profile "css", i.e. `./mvnw package -P css`. There is no build profile for Gradle to compile the CSS.
+## Acknowledgements
 
-## Working with Petclinic in your IDE
+- Built with ☕ and way too many YAML files by **[Reham Samir](https://github.com/rehamsamirM)** as part of the *DevOps & Cloud training project* (1-week plan by Ezzat Tarek, Sieraj).
+- Application: [Spring PetClinic](https://github.com/spring-projects/spring-petclinic) — Apache License 2.0.
+- Licensed under [Apache-2.0](LICENSE.txt).
 
-### Prerequisites
+<div align="center">
 
-The following items should be installed in your system:
+`#DevOps` `#CICD` `#GitHubActions` `#Gitleaks` `#SonarCloud` `#Docker` `#Trivy` `#GHCR` `#Helm` `#ArgoCD` `#Kubernetes` `#Terraform` `#AWS` `#Prometheus` `#Grafana` `#GitOps`
 
-- Java 17 or newer (full JDK, not a JRE)
-- [Git command line tool](https://help.github.com/articles/set-up-git)
-- Your preferred IDE
-  - Eclipse with the m2e plugin. Note: when m2e is available, there is a m2 icon in `Help -> About` dialog. If m2e is
-  not there, follow the installation process [here](https://www.eclipse.org/m2e/)
-  - [Spring Tools Suite](https://spring.io/tools) (STS)
-  - [IntelliJ IDEA](https://www.jetbrains.com/idea/)
-  - [VS Code](https://code.visualstudio.com)
-
-### Steps
-
-1. On the command line run:
-
-    ```bash
-    git clone https://github.com/spring-projects/spring-petclinic.git
-    ```
-
-1. Inside Eclipse or STS:
-
-    Open the project via `File -> Import -> Maven -> Existing Maven project`, then select the root directory of the cloned repo.
-
-    Then either build on the command line `./mvnw generate-resources` or use the Eclipse launcher (right-click on project and `Run As -> Maven install`) to generate the CSS. Run the application's main method by right-clicking on it and choosing `Run As -> Java Application`.
-
-1. Inside IntelliJ IDEA:
-
-    In the main menu, choose `File -> Open` and select the Petclinic [pom.xml](pom.xml). Click on the `Open` button.
-
-    - CSS files are generated from the Maven build. You can build them on the command line `./mvnw generate-resources` or right-click on the `spring-petclinic` project then `Maven -> Generates sources and Update Folders`.
-
-    - A run configuration named `PetClinicApplication` should have been created for you if you're using a recent Ultimate version. Otherwise, run the application by right-clicking on the `PetClinicApplication` main class and choosing `Run 'PetClinicApplication'`.
-
-1. Navigate to the Petclinic
-
-    Visit [http://localhost:8080](http://localhost:8080) in your browser.
-
-## Looking for something in particular?
-
-|Spring Boot Configuration | Class or Java property files  |
-|--------------------------|---|
-|The Main Class | [PetClinicApplication](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java) |
-|Properties Files | [application.properties](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources) |
-|Caching | [CacheConfiguration](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/java/org/springframework/samples/petclinic/system/CacheConfiguration.java) |
-
-## Interesting Spring Petclinic branches and forks
-
-The Spring Petclinic "main" branch in the [spring-projects](https://github.com/spring-projects/spring-petclinic)
-GitHub org is the "canonical" implementation based on Spring Boot and Thymeleaf. There are
-[quite a few forks](https://spring-petclinic.github.io/docs/forks.html) in the GitHub org
-[spring-petclinic](https://github.com/spring-petclinic). If you are interested in using a different technology stack to implement the Pet Clinic, please join the community there.
-
-## Interaction with other open-source projects
-
-One of the best parts about working on the Spring Petclinic application is that we have the opportunity to work in direct contact with many Open Source projects. We found bugs/suggested improvements on various topics such as Spring, Spring Data, Bean Validation and even Eclipse! In many cases, they've been fixed/implemented in just a few days.
-Here is a list of them:
-
-| Name | Issue |
-|------|-------|
-| Spring JDBC: simplify usage of NamedParameterJdbcTemplate | [SPR-10256](https://github.com/spring-projects/spring-framework/issues/14889) and [SPR-10257](https://github.com/spring-projects/spring-framework/issues/14890) |
-| Bean Validation / Hibernate Validator: simplify Maven dependencies and backward compatibility |[HV-790](https://hibernate.atlassian.net/browse/HV-790) and [HV-792](https://hibernate.atlassian.net/browse/HV-792) |
-| Spring Data: provide more flexibility when working with JPQL queries | [DATAJPA-292](https://github.com/spring-projects/spring-data-jpa/issues/704) |
-
-## Contributing
-
-The [issue tracker](https://github.com/spring-projects/spring-petclinic/issues) is the preferred channel for bug reports, feature requests and submitting pull requests.
-
-For pull requests, editor preferences are available in the [editor config](.editorconfig) for easy use in common text editors. Read more and download plugins at <https://editorconfig.org>. All commits must include a __Signed-off-by__ trailer at the end of each commit message to indicate that the contributor agrees to the Developer Certificate of Origin.
-For additional details, please refer to the blog post [Hello DCO, Goodbye CLA: Simplifying Contributions to Spring](https://spring.io/blog/2025/01/06/hello-dco-goodbye-cla-simplifying-contributions-to-spring).
-
-## License
-
-The Spring PetClinic sample application is released under version 2.0 of the [Apache License](https://www.apache.org/licenses/LICENSE-2.0).
+</div>
