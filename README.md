@@ -286,7 +286,7 @@ No credentials are stored in the repository — that is exactly what the **Gitle
 
 ## Acknowledgements
 
-- Built with ☕ and way too many YAML files by **[Reham Samir](https://github.com/rehamsamirM)** as part of the *DevOps & Cloud training project* (1-week plan by Ezzat Tarek, Sieraj).
+- Built with ☕ and way too many YAML files by **[Reham Samir](https://github.com/rehamsamirM)** as part of the *DevOps & Cloud training project* (plan by Ezzat Tarek, Sieraj).
 - Application: [Spring PetClinic](https://github.com/spring-projects/spring-petclinic) — Apache License 2.0.
 - Licensed under [Apache-2.0](LICENSE.txt).
 
