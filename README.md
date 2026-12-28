@@ -1,10 +1,4 @@
-<p align="center">
-  <a href="docs/architecture-compact.png" title="Open the full-resolution diagram">
-    <img src="docs/architecture-compact.png" alt="PetClinic DevOps architecture (compact): GitHub Actions CI pipeline (Gitleaks, tests + SonarCloud, Buildx + Trivy, GHCR, deploy job) commits a new image tag to the Helm chart, Argo CD syncs it to Kubernetes (Deployment, Service, PostgreSQL, Prometheus, Grafana); Terraform provisions AWS (VPC, ECR, Secrets Manager); a smoke test auto-rolls back broken releases with git revert." width="100%">
-  </a>
-</p>
 
-<p align="center"><sub>Click the diagram to zoom in · editable source: <a href="docs/architecture-compact.svg"><code>docs/architecture-compact.svg</code></a></sub></p>
 
 <div align="center">
 
